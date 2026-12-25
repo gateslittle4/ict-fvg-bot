@@ -6,6 +6,7 @@
 <title>Apex FVG — Graphique</title>
 <script src="/theme.js"></script>
 <script src="/chat-widget.js" defer></script>
+<script src="/chartStyle.js"></script>
 <!-- PWA - see public/index.html's own head for why (same manifest/scope covers this page too). -->
 <link rel="manifest" href="/manifest.json" />
 <meta name="theme-color" content="#05070a" data-dark="#05070a" data-light="#f6f7f9" />
@@ -40,7 +41,9 @@
      <html>. The candlestick chart canvas itself (lightweight-charts, its
      own JS color options below) stays dark on purpose - same convention as
      most trading platforms keeping the price chart dark even on a light
-     dashboard - only the page chrome around it follows the toggle. */
+     dashboard - only the page chrome around it follows the toggle.
+     2026-12-25: the chart and its own bars (.term) now follow the colours the
+     viewer picks in the "Couleurs" panel (chartStyle.js), in either theme. */
   :root[data-theme="light"] {
     --bg: #f6f7f9;
     --panel: #ffffff;
@@ -60,7 +63,7 @@
     color: var(--text);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Arial, sans-serif;
     padding: 16px;
-    max-width: 1100px;
+    max-width: 1500px;
     margin: 0 auto;
   }
   h1 { font-size: 20px; margin: 0 0 4px; }
@@ -88,49 +91,76 @@
   }
   .theme-toggle-btn { margin-left: auto; background: none; border: 1px solid var(--panel-border); border-radius: 6px; color: var(--text); font-size: 13px; line-height: 1; padding: 4px 8px; cursor: pointer; }
   .theme-toggle-btn:hover { border-color: var(--blue); }
-  .toolbar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
-  .toolbar .group { display: flex; flex-wrap: wrap; gap: 4px; background: var(--panel); border: 1px solid var(--panel-border); border-radius: 8px; padding: 3px; }
-  .toolbar button {
-    background: transparent; color: var(--muted); border: none; border-radius: 6px;
-    padding: 7px 13px; font-size: 13px; font-weight: 600; cursor: pointer; margin: 0;
+  /* ---------- Bloc graphique (2026-12-25, Esdras) : barre compacte en haut, outils de dessin à gauche, graphique large, panneaux
+     « Calques » et « Couleurs » par-dessus. Les variables --panel, --text, etc. sont redéfinies sur .term par applyChartStyle() à partir
+     du fond choisi : tout ce qui est dedans reste lisible sur n'importe quel fond. ---------- */
+  .term { padding: 0; overflow: hidden; background: var(--t-bg, #1a2029); color: var(--text); border-color: var(--panel-border); display: flex; flex-direction: column; }
+  .term svg.ic { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; display: block; }
+  .tbar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; padding: 6px 10px; background: var(--panel-2); border-bottom: 1px solid var(--panel-border); }
+  .tbar .seg { display: flex; gap: 2px; align-items: center; }
+  .tbar .spacer { flex: 1 1 0; }
+  .tbar button, .rail button {
+    background: transparent; color: var(--muted); border: 0; border-radius: 6px; cursor: pointer; margin: 0;
+    min-width: 34px; height: 34px; padding: 0 8px; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center;
   }
-  .toolbar button.active { background: var(--blue); color: #fff; }
-  .toolbar .spacer { flex: 1; }
-  /* Outils de dessin (2026-09-24, Esdras : « mettre des éléments comme le carré, et d'autres outils pour le graphe »). */
-  .draw-toolbar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: -4px 0 10px; }
-  .draw-toolbar .group { display: flex; gap: 4px; background: var(--panel); border: 1px solid var(--panel-border); border-radius: 8px; padding: 3px; align-items: center; }
-  .draw-toolbar button { background: transparent; border: 0; color: var(--text); font-size: 13px; padding: 5px 9px; border-radius: 6px; cursor: pointer; min-width: 32px; }
-  .draw-toolbar button:hover { background: rgba(76,158,255,0.12); }
-  .draw-toolbar button.active { background: var(--blue); color: #fff; }
-  .draw-toolbar input[type=color] { width: 28px; height: 24px; border: 0; padding: 0; background: transparent; cursor: pointer; }
-  /* une seule ligne de hauteur fixe : l'aide qui apparaît/disparaît ne doit jamais décaler le graphique sous le doigt */
-  .draw-toolbar .draw-hint { font-size: 11.5px; color: var(--muted); margin-left: 6px; height: 16px; line-height: 16px; flex: 1 1 200px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #draw-layer { position: absolute; left: 0; top: 0; width: 100%; height: 460px; pointer-events: none; z-index: 3; overflow: hidden; }
+  .tbar button:hover, .rail button:hover { color: var(--text); background: var(--panel-border); }
+  .tbar button.active, .rail button.active, .tbar button[aria-expanded="true"] { color: var(--t-line, #29c4ec); background: var(--t-line-soft, rgba(41,196,236,0.16)); }
+  .term button:focus-visible, .term input:focus-visible { outline: 2px solid var(--t-line, #29c4ec); outline-offset: 1px; }
+  .tprice { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 17px; font-weight: 700; white-space: nowrap; }
+  .tbody { display: flex; flex: 1 1 auto; min-height: 0; }
+  .rail { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 5px; border-right: 1px solid var(--panel-border); }
+  .rail input[type=color] { width: 28px; height: 28px; border: 1px solid var(--panel-border); border-radius: 6px; padding: 2px; background: transparent; cursor: pointer; }
+  .rail .sep { width: 22px; height: 1px; background: var(--panel-border); margin: 4px 0; flex: none; }
+  .chart-canvas-wrap { position: relative; flex: 1 1 auto; min-width: 0; }
+  #chart { width: 100%; height: clamp(400px, 68vh, 760px); }
+  .term:fullscreen, .term.fs { border: 0; border-radius: 0; margin: 0; width: 100%; height: 100%; }
+  .term.fs { position: fixed; inset: 0; z-index: 1000; }
+  .term:fullscreen #chart, .term.fs #chart { height: 100%; }
+  .term:fullscreen .below, .term.fs .below { display: none; }
+  #draw-layer { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; overflow: hidden; }
   #draw-layer.drawing { pointer-events: all; cursor: crosshair; touch-action: none; }
-  #draw-layer .drw { pointer-events: all; cursor: move; }
+  #draw-layer .drw { pointer-events: all; cursor: move; touch-action: none; }
   #draw-layer.drawing .drw { pointer-events: none; }
-  #draw-layer .hdl { pointer-events: all; cursor: nwse-resize; }
-  #draw-layer .hdl.ns { cursor: ns-resize; }
-  #draw-layer .hdl.ew { cursor: ew-resize; }
+  #draw-layer .hdl { pointer-events: all; cursor: nwse-resize; touch-action: none; }
   #draw-layer.dragging { pointer-events: all; }
   #draw-layer.erase .drw { pointer-events: all; cursor: not-allowed; }
   #draw-layer.erase .drw:hover { opacity: 0.45; }
-  .price-header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
-  .price-header .last { font-size: 26px; font-weight: 700; font-family: var(--mono); font-variant-numeric: tabular-nums; }
-  .price-header .meta { color: var(--muted); font-size: 12px; }
-  /* 2026-09-17 (Esdras: "met un endroit à droite du chart qui permet de
-     retirer tous les graphes... genre turn on turn off") - #chart-loading's
-     `position:absolute; inset:0` used to cover the whole of .chart-wrap,
-     which was fine when .chart-wrap had exactly one child (the canvas). Now
-     that a toggle panel sits beside it, the loading overlay is scoped to a
-     new inner wrapper (.chart-canvas-wrap) instead, so it only ever covers
-     the canvas, not the panel. flex-wrap lets the panel drop below the
-     chart on a narrow/mobile viewport rather than squeezing it. */
-  .chart-wrap { display: flex; gap: 10px; flex-wrap: wrap; }
-  .chart-canvas-wrap { position: relative; flex: 1 1 480px; min-width: 0; }
-  #chart { width: 100%; height: 460px; }
+  .tpanel { position: absolute; right: 74px; top: 8px; z-index: 6; width: 226px; max-width: calc(100% - 16px); max-height: calc(100% - 16px); overflow-y: auto; box-shadow: 0 10px 30px rgba(0,0,0,0.35); }
+  .tpanel[hidden], .inline-ask[hidden], .tbar button[hidden] { display: none; }
+  .presets { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .presets button { display: flex; flex-direction: column; gap: 4px; align-items: stretch; border: 1px solid var(--panel-border); background: transparent; color: var(--text); border-radius: 6px; padding: 5px; font-size: 11.5px; cursor: pointer; }
+  .presets button.active { border-color: var(--t-line, #29c4ec); }
+  .presets .sw { display: flex; align-items: center; justify-content: center; gap: 4px; height: 24px; border-radius: 4px; border: 1px solid var(--panel-border); }
+  .presets .sw i { width: 5px; height: 14px; border-radius: 1px; }
+  .color-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; }
+  .color-row input { width: 40px; height: 26px; border: 1px solid var(--panel-border); border-radius: 5px; padding: 2px; background: transparent; cursor: pointer; }
+  .inline-ask { position: absolute; z-index: 7; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; background: var(--panel-2); border: 1px solid var(--panel-border); border-radius: 8px; padding: 6px; font-size: 13px; box-shadow: 0 10px 30px rgba(0,0,0,0.35); max-width: calc(100% - 16px); }
+  .inline-ask input { width: 170px; font-size: 16px; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--panel-border); background: var(--t-bg, #1a2029); color: var(--text); }
+  .inline-ask button { border: 1px solid var(--panel-border); border-radius: 6px; background: transparent; color: var(--text); padding: 7px 10px; font-size: 13px; cursor: pointer; }
+  .inline-ask button.go { background: var(--t-line, #29c4ec); border-color: transparent; color: #06121a; font-weight: 700; }
+  #draw-clear-ask { left: 8px; bottom: 34px; }
+  .tfoot { display: flex; flex-wrap: wrap; gap: 2px 16px; justify-content: space-between; padding: 6px 12px; border-top: 1px solid var(--panel-border); font-size: 12px; color: var(--muted); }
+  /* une seule ligne de hauteur fixe : l'aide qui apparaît/disparaît ne doit jamais décaler le graphique sous le doigt */
+  .draw-hint { height: 17px; line-height: 17px; flex: 1 1 260px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .below { padding: 10px 14px 14px; border-top: 1px solid var(--panel-border); }
+  @media (max-width: 640px) {
+    body { padding: 10px; }
+    .tbar { padding: 6px; }
+    .tbar .seg { flex-wrap: nowrap; }
+    .tbar #symbol-group { flex: 1 1 100%; overflow-x: auto; }
+    .tbar button { min-width: 32px; padding: 0 7px; }
+    .tbar .spacer { display: none; }
+    .tprice { font-size: 15px; margin-right: auto; }
+    .tbody { flex-direction: column-reverse; }
+    /* les dix outils tiennent sur une ligne, sans défilement qui en cacherait */
+    .rail { flex-direction: row; gap: 0; border-right: 0; border-top: 1px solid var(--panel-border); padding: 5px 4px; }
+    .rail button { flex: 1 1 0; min-width: 0; padding: 0; height: 42px; }
+    .rail input[type=color] { flex: none; width: 28px; height: 28px; margin: 0 3px; }
+    .rail .sep { display: none; }
+    #chart { height: clamp(360px, 60vh, 620px); }
+    .tpanel { right: 8px; }
+  }
   .overlay-toggles {
-    flex: 0 0 188px;
     background: var(--panel-2);
     border: 1px solid var(--panel-border);
     border-radius: 8px;
@@ -138,7 +168,6 @@
     display: flex;
     flex-direction: column;
     gap: 9px;
-    align-self: flex-start;
   }
   .overlay-toggles-title { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 1px; }
   .overlay-toggle { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text); cursor: pointer; user-select: none; }
@@ -151,17 +180,18 @@
   .overlay-toggle input { accent-color: var(--blue); width: 15px; height: 15px; cursor: pointer; margin: 0; flex-shrink: 0; }
   #chart-loading {
     position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: 10px; background: #0e141b; border-radius: 6px; z-index: 5;
+    gap: 10px; background: var(--t-bg, #1a2029); z-index: 5;
   }
   #chart-loading[hidden] { display: none; } /* the ID rule above sets its own `display`, which otherwise overrides the [hidden] attribute's native display:none - verified broken without this, via Playwright, before shipping */
   #chart-loading .spinner {
-    width: 28px; height: 28px; border: 3px solid #202b37; border-top-color: var(--blue);
+    width: 28px; height: 28px; border: 3px solid var(--panel-border); border-top-color: var(--t-line, #29c4ec);
     border-radius: 50%; animation: spin 0.8s linear infinite;
   }
   #chart-loading .label { color: var(--muted); font-size: 13px; }
   @keyframes spin { to { transform: rotate(360deg); } }
   .ohlc-readout {
-    font-size: 12px; color: var(--muted); min-height: 18px; margin-bottom: 6px;
+    position: absolute; left: 10px; top: 24px; z-index: 4; pointer-events: none; max-width: calc(100% - 90px);
+    font-size: 12px; color: var(--muted); min-height: 18px;
     font-family: var(--mono); font-variant-numeric: tabular-nums;
   }
   .ohlc-readout b { color: var(--text); font-weight: 600; }
@@ -208,9 +238,9 @@
   <h1>Apex FVG — Graphique des marchés</h1>
   <div class="subtitle">Données de marché et niveaux suivis par la salle de marché.</div>
 
-  <div class="card">
-    <div class="toolbar">
-      <div class="group" id="symbol-group">
+  <div class="card term" id="terminal">
+    <div class="tbar">
+      <div class="seg" id="symbol-group">
         <button data-symbol="US100" class="active">US100</button>
         <button data-symbol="US500">US500</button>
         <button data-symbol="XAUUSD">XAUUSD</button>
@@ -228,56 +258,55 @@
              retired symbol would just fail. -->
         <button data-symbol="GER40">GER40</button>
       </div>
+      <span class="tprice" id="last-price">—</span>
       <span class="spacer"></span>
-      <div class="group" id="timeframe-group">
+      <div class="seg" id="timeframe-group">
         <button data-timeframe="M15" class="active">M15</button>
         <button data-timeframe="H1">H1</button>
         <button data-timeframe="H4">H4</button>
         <button data-timeframe="D1">D1</button>
       </div>
-      <div class="group">
-        <button id="focus-price" title="Recadrer le graphique sur le prix actuel">⌖ Prix actuel</button>
+      <div class="seg">
+        <button type="button" id="zoom-in" title="Zoom avant" aria-label="Zoom avant"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21M10.5 7.8v5.4M7.8 10.5h5.4"/></svg></button>
+        <button type="button" id="zoom-out" title="Zoom arrière" aria-label="Zoom arrière"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21M7.8 10.5h5.4"/></svg></button>
+        <button type="button" id="focus-price" title="Recadrer le graphique sur le prix actuel" aria-label="Recadrer le graphique sur le prix actuel"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M12 2.5V7M12 17v4.5M2.5 12H7M17 12h4.5"/></svg></button>
+      </div>
+      <div class="seg">
+        <button type="button" id="open-layers" aria-expanded="false" aria-controls="overlay-toggles" title="Calques : zones FVG, signaux, sessions" aria-label="Calques : zones FVG, signaux, sessions"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 21 8l-9 5-9-5 9-5ZM4 12.5l8 4.5 8-4.5M4 16.5l8 4.5 8-4.5"/></svg></button>
+        <button type="button" id="open-style" aria-expanded="false" aria-controls="style-panel" title="Couleurs du graphique" aria-label="Couleurs du graphique"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.4 0 2-.9 2-1.9 0-1.4-1.2-1.6-1.2-2.8 0-.9.7-1.6 1.7-1.6H17a4 4 0 0 0 4-4C21 6.2 17 3 12 3Z"/><path d="M7.5 11h.01M10 7.5h.01M14.5 7.5h.01M17 11h.01"/></svg></button>
+        <button type="button" id="chart-shot" title="Capture d'écran du graphique (avec tes dessins), enregistrée en image PNG" aria-label="Capture d'écran du graphique (avec tes dessins), enregistrée en image PNG"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5h3.5L9 5h6l1.5 2.5H20V19H4Z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+        <button type="button" id="full-screen" title="Plein écran" aria-label="Plein écran"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
       </div>
     </div>
 
-    <div class="draw-toolbar" id="draw-toolbar">
-      <div class="group">
-        <button data-tool="cursor" class="active" title="Curseur : déplacer / zoomer le graphique">↖</button>
-        <button data-tool="rect" title="Rectangle (zone) : clique-glisse d'un coin à l'autre">▭</button>
-        <button data-tool="trend" title="Ligne de tendance : clique-glisse d'un point à l'autre">╱</button>
-        <button data-tool="hline" title="Ligne horizontale : clique sur un prix">―</button>
-        <button data-tool="vline" title="Ligne verticale : clique sur une heure">│</button>
-        <button data-tool="text" title="Texte : clique où écrire">T</button>
-        <button data-tool="erase" title="Gomme : touche un dessin pour l'effacer">⌫</button>
-        <input type="color" id="draw-color" value="#e8b339" title="Couleur des prochains dessins" />
-        <button id="draw-undo" title="Annuler le dernier dessin">↶</button>
-        <button id="draw-clear" title="Effacer tous les dessins de cette paire">🗑</button>
+    <div class="tbody">
+      <div class="rail" id="draw-toolbar">
+        <button type="button" data-tool="cursor" class="active" title="Curseur : déplacer et zoomer le graphique, choisir un dessin" aria-label="Curseur : déplacer et zoomer le graphique, choisir un dessin"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5 18 12l-5.3 1.2L10 18.5Z"/></svg></button>
+        <button type="button" data-tool="trend" title="Ligne : clique-glisse d'un point à l'autre" aria-label="Ligne : clique-glisse d'un point à l'autre"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 18.5 18.5 5.5"/><circle cx="4.5" cy="19.5" r="1.5"/><circle cx="19.5" cy="4.5" r="1.5"/></svg></button>
+        <button type="button" data-tool="hline" title="Ligne horizontale : clique sur un prix" aria-label="Ligne horizontale : clique sur un prix"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18"/></svg></button>
+        <button type="button" data-tool="vline" title="Ligne verticale : clique sur une heure" aria-label="Ligne verticale : clique sur une heure"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18"/></svg></button>
+        <button type="button" data-tool="rect" title="Zone : clique-glisse d'un coin à l'autre" aria-label="Zone : clique-glisse d'un coin à l'autre"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6.5" width="16" height="11" rx="1"/></svg></button>
+        <button type="button" data-tool="text" title="Texte : clique où écrire" aria-label="Texte : clique où écrire"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6V4.5h14V6M12 4.5V19.5M9 19.5h6"/></svg></button>
+        <span class="sep"></span>
+        <input type="color" id="draw-color" value="#e8b339" title="Couleur du dessin choisi et des prochains dessins" aria-label="Couleur des dessins" />
+        <span class="sep"></span>
+        <button type="button" data-tool="erase" title="Gomme : efface le dessin choisi, ou touche un dessin pour l'effacer" aria-label="Gomme : efface le dessin choisi, ou touche un dessin pour l'effacer"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 19.5 3.8 14.3a1.5 1.5 0 0 1 0-2.1L12 4l8 8-7.5 7.5ZM8 8l8 8M9 19.5h11"/></svg></button>
+        <button type="button" id="draw-undo" title="Annuler le dernier dessin" aria-label="Annuler le dernier dessin"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11h-3"/></svg></button>
+        <button type="button" id="draw-clear" title="Effacer tous les dessins de cette paire" aria-label="Effacer tous les dessins de cette paire"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/></svg></button>
       </div>
-      <div class="group">
-        <button id="chart-shot" title="Capture d'écran du graphique (avec tes dessins), enregistrée en image PNG">📷 Capture</button>
-      </div>
-      <span class="draw-hint" id="draw-hint"></span>
-    </div>
-
-    <div class="price-header">
-      <div>
-        <div class="last" id="last-price">—</div>
-        <div class="meta" id="last-time">Chargement…</div>
-      </div>
-      <div class="meta" id="position-note"></div>
-    </div>
-
-    <div class="ohlc-readout" id="ohlc-readout"></div>
-    <div class="chart-wrap">
       <div class="chart-canvas-wrap">
         <div id="chart"></div>
         <svg id="draw-layer" xmlns="http://www.w3.org/2000/svg"></svg>
-        <div id="chart-loading">
-          <div class="spinner"></div>
-          <div class="label">Connexion au flux de marché en cours…</div>
+        <div class="ohlc-readout" id="ohlc-readout"></div>
+        <form class="inline-ask" id="draw-text-ask" hidden>
+          <input id="draw-text-input" maxlength="80" placeholder="Ton texte" aria-label="Texte à afficher sur le graphique" autocomplete="off" />
+          <button class="go" type="submit">Placer</button><button type="button" id="draw-text-cancel">Annuler</button>
+        </form>
+        <div class="inline-ask" id="draw-clear-ask" role="alertdialog" aria-labelledby="draw-clear-label" hidden>
+          <span id="draw-clear-label"></span>
+          <button class="go" type="button" id="draw-clear-yes">Effacer</button><button type="button" id="draw-clear-no">Garder</button>
         </div>
-      </div>
-      <div class="overlay-toggles" id="overlay-toggles">
+        <div class="overlay-toggles tpanel" id="overlay-toggles" hidden>
         <div class="overlay-toggles-title">Calques</div>
         <label class="overlay-toggle"><input type="checkbox" id="toggle-zones" checked /><span>Zones FVG</span></label>
         <label class="overlay-toggle"><input type="checkbox" id="toggle-signals" checked /><span>Signaux</span></label>
@@ -287,20 +316,45 @@
         <div class="meta" id="session-note" style="font-size:10.5px;"></div>
         <button type="button" class="session-reset" id="session-reset" title="Remettre toutes les sessions et leurs heures par défaut">Réinitialiser les sessions</button>
       </div>
+        <div class="overlay-toggles tpanel" id="style-panel" hidden>
+          <div class="overlay-toggles-title">Couleurs</div>
+          <div class="presets" id="style-presets"></div>
+          <label class="color-row"><span>Fond</span><input type="color" id="style-bg" data-style="bg" /></label>
+          <label class="color-row"><span>Bougies en hausse</span><input type="color" id="style-up" data-style="up" /></label>
+          <label class="color-row"><span>Bougies en baisse</span><input type="color" id="style-down" data-style="down" /></label>
+          <label class="color-row"><span>Ligne du prix</span><input type="color" id="style-line" data-style="line" /></label>
+          <label class="color-row"><span>Grille</span><input type="color" id="style-grid" data-style="grid" /></label>
+          <label class="overlay-toggle"><input type="checkbox" id="style-show-grid" /><span>Afficher la grille</span></label>
+          <label class="overlay-toggle"><input type="checkbox" id="style-show-activity" /><span id="activity-label">Barres du bas</span></label>
+        </div>
+        <div id="chart-loading">
+          <div class="spinner"></div>
+          <div class="label">Connexion au flux de marché en cours…</div>
+        </div>
+      </div>
     </div>
 
+    <div class="tfoot">
+      <span class="draw-hint" id="draw-hint"></span>
+      <span id="position-note"></span>
+      <span id="last-time">Chargement…</span>
+    </div>
+
+    <div class="below">
     <div class="legend">
       <span><span class="dot" style="background:var(--green)"></span>Hausse</span>
       <span><span class="dot" style="background:var(--red)"></span>Baisse</span>
-      <span><span class="dot" style="background:var(--blue)"></span>Entrée (position ouverte)</span>
+      <span><span class="dot" style="background:#4c9eff"></span>Entrée (position ouverte)</span>
       <span><span class="dot" style="background:var(--amber)"></span>Stop / Cible</span>
       <span><span class="dot" style="background:rgba(76,158,255,0.45)"></span>Zone FVG haussière</span>
       <span><span class="dot" style="background:rgba(255,92,95,0.45)"></span>Zone FVG baissière</span>
       <span>▲▼ signal validé · ○ signal bloqué (netting/garde-fou)</span>
     </div>
     <div class="meta" id="overlay-counts" style="margin-top:8px;"></div>
-    <div class="hint">Pince ou molette pour zoomer · glisse pour te déplacer · touche/survole une bougie pour voir son OHLC · bouton « ⌖ Prix actuel » pour recadrer sur le prix en cours.</div>
+    <div class="hint">Pince ou molette pour zoomer · glisse pour te déplacer · touche/survole une bougie pour voir son OHLC · la cible, en haut, recadre sur le prix en cours.</div>
+    <div class="hint" id="activity-note"></div>
     <div id="chart-error" class="err"></div>
+    </div>
   </div>
 
   <div class="card">
@@ -327,6 +381,14 @@ let priceLines = [];
 let lastCandles = [];
 let zonesPrimitive = null;
 let markersPlugin = null;
+let activitySeries = null;   // barres du bas (voir activityBars dans chartStyle.js)
+let activityIsReal = false;
+let lastOverlayArgs = null;  // derniers calques dessinés, pour les repeindre quand une couleur change
+
+// Couleurs du graphique : un réglage par navigateur, comme les calques et les dessins.
+const STYLE_KEY = 'apexfvg_chart_style';
+let chartStyle = (() => { try { return normalizeChartStyle(JSON.parse(localStorage.getItem(STYLE_KEY) || 'null')); } catch { return normalizeChartStyle(null); } })();
+function saveChartStyle() { try { localStorage.setItem(STYLE_KEY, JSON.stringify(chartStyle)); } catch { /* navigateur privé : couleurs non gardées */ } }
 
 // 2026-09-17 (Esdras: "un endroit à droite du chart... turn on turn off") -
 // one flag per distinct layer actually drawn on the canvas (the zones
@@ -532,7 +594,7 @@ function nyLocalToUtcMs(y, m0, d, hourFloat) {
 function computeSessionBands(barTimesSec) {
   if (!barTimesSec.length || !sessionState.master) return [];
   // A session narrower than one bar has no meaning on H4/D1 bars.
-  const barSec = barTimesSec.length > 1 ? barTimesSec[1] - barTimesSec[0] : 900;
+  const barSec = TF_MS[currentTimeframe] / 1000; // pas l'écart des deux premières bougies : il peut tomber sur la pause du soir ou un week-end
   if (barSec > 3600) return [];
   const bands = [];
   const first = nyParts(barTimesSec[0] * 1000);
@@ -610,7 +672,7 @@ function updateSessionBands() {
   sessionBands = computeSessionBands(times);
   sessionsPrimitive.setBands(sessionBands);
   const note = document.getElementById('session-note');
-  if (note) note.textContent = sessionState.master && times.length > 1 && times[1] - times[0] > 3600 ? 'Sessions visibles en M15 et H1 seulement.' : '';
+  if (note) note.textContent = sessionState.master && TF_MS[currentTimeframe] > TF_MS.H1 ? 'Sessions visibles en M15 et H1 seulement.' : '';
 }
 
 function renderSessionPanel() {
@@ -671,25 +733,17 @@ async function loadSessionDefs() {
 function buildChart() {
   const el = document.getElementById('chart');
   chart = LightweightCharts.createChart(el, {
-    layout: {
-      background: { color: '#0e141b' },
-      textColor: '#8b98a5',
-      attributionLogo: false,
-    },
-    grid: {
-      vertLines: { color: '#1c2530' },
-      horzLines: { color: '#1c2530' },
-    },
+    // Couleurs (fond, grille, bougies, ligne du prix) : posées par applyChartStyle() juste après la construction.
+    layout: { attributionLogo: false },
     rightPriceScale: {
-      borderColor: '#202b37',
       // Auto-fit the vertical price range to whatever bars are currently
       // visible, so the current price is always framed in view rather than
       // squeezed into a sliver at one edge - the whole point of loading the
       // recent-bars window below instead of fitContent()'ing all 1500 bars.
       autoScale: true,
+      scaleMargins: { top: 0.08, bottom: 0.2 }, // la place des barres du bas
     },
     timeScale: {
-      borderColor: '#202b37',
       timeVisible: true,      // intraday bars need the time, not just the date
       secondsVisible: false,
       rightOffset: 6,         // a little empty space past the last bar so the live candle isn't glued to the right edge
@@ -705,18 +759,18 @@ function buildChart() {
   });
 
   candleSeries = chart.addSeries(LightweightCharts.CandlestickSeries, {
-    upColor: '#2fd480',
-    downColor: '#ff5c5f',
-    borderUpColor: '#2fd480',
-    borderDownColor: '#ff5c5f',
-    wickUpColor: '#2fd480',
-    wickDownColor: '#ff5c5f',
     // Draw a horizontal line at the LAST price across the whole chart, with
     // its value labelled on the right axis - so "where is the price right
     // now?" is answered at a glance, wherever the user has panned to.
     priceLineVisible: true,
     lastValueVisible: true,
+    priceLineStyle: 0,
+    priceLineWidth: 2,
   });
+  activitySeries = chart.addSeries(LightweightCharts.HistogramSeries, {
+    priceScaleId: 'activity', priceLineVisible: false, lastValueVisible: false, priceFormat: { type: 'volume' },
+  });
+  chart.priceScale('activity').applyOptions({ scaleMargins: { top: 0.84, bottom: 0 } });
 
   sessionsPrimitive = new SessionsPrimitive();
   candleSeries.attachPrimitive(sessionsPrimitive); // drawn behind the candles
@@ -737,6 +791,100 @@ function buildChart() {
       `O <b>${fmt(bar.open, d)}</b>  H <b>${fmt(bar.high, d)}</b>  ` +
       `B <b>${fmt(bar.low, d)}</b>  C <b style="color:${color}">${fmt(bar.close, d)}</b>`;
   });
+}
+
+// ---------- Couleurs et commandes du bloc graphique (2026-12-25) ----------
+function applyChartStyle() {
+  const st = chartStyle, ch = chartChrome(st.bg);
+  const scale = { borderColor: ch.border };
+  chart.applyOptions({
+    layout: { background: { type: 'solid', color: st.bg }, textColor: ch.muted },
+    grid: { vertLines: { color: st.grid, visible: st.showGrid }, horzLines: { color: st.grid, visible: st.showGrid } },
+    rightPriceScale: scale, timeScale: scale,
+    crosshair: { vertLine: { color: ch.muted, labelBackgroundColor: ch.dark ? '#3a4556' : '#4c5560' }, horzLine: { color: ch.muted, labelBackgroundColor: ch.dark ? '#3a4556' : '#4c5560' } },
+  });
+  candleSeries.applyOptions({
+    upColor: st.up, borderUpColor: st.up, wickUpColor: st.up, downColor: st.down, borderDownColor: st.down, wickDownColor: st.down, priceLineColor: st.line,
+  });
+  const vars = {
+    '--t-bg': st.bg, '--t-line': st.line, '--t-line-soft': rgbaOf(st.line, 0.16), '--bg': st.bg, '--panel': ch.panel, '--panel-2': ch.panel2,
+    '--panel-border': ch.border, '--text': ch.text, '--muted': ch.muted, '--green': st.up, '--red': st.down, '--blue': st.line,
+  };
+  const term = document.getElementById('terminal');
+  for (const [k, v] of Object.entries(vars)) term.style.setProperty(k, v);
+  for (const el of document.querySelectorAll('#style-panel [data-style]')) el.value = st[el.dataset.style];
+  document.getElementById('style-show-grid').checked = st.showGrid;
+  document.getElementById('style-show-activity').checked = st.showActivity;
+  for (const b of document.querySelectorAll('#style-presets button')) {
+    b.classList.toggle('active', CHART_COLOR_KEYS.every((k) => CHART_PRESETS[b.dataset.preset][k] === st[k]));
+  }
+  renderActivity();
+  if (lastOverlayArgs) renderOverlays(...lastOverlayArgs);
+  renderDrawings();
+}
+
+function renderActivity() {
+  const { real, bars } = activityBars(lastCandles, chartStyle);
+  activityIsReal = real;
+  activitySeries.applyOptions({ visible: chartStyle.showActivity });
+  activitySeries.setData(bars);
+  document.getElementById('activity-label').textContent = real ? 'Volume (barres du bas)' : 'Amplitude (barres du bas)';
+  document.getElementById('activity-note').textContent = !real && chartStyle.showActivity && bars.length
+    ? "Barres du bas : amplitude de chaque bougie (haut moins bas). Le flux du site ne donne pas le volume." : '';
+}
+
+function wireTerminal() {
+  document.getElementById('style-presets').innerHTML = Object.entries(CHART_PRESETS).map(([id, p]) =>
+    `<button type="button" data-preset="${id}"><span class="sw" style="background:${p.bg}"><i style="background:${p.up}"></i><i style="background:${p.down}"></i><i style="background:${p.up}"></i></span>${p.label}</button>`).join('');
+  document.getElementById('style-presets').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    chartStyle = normalizeChartStyle({ ...chartStyle, ...CHART_PRESETS[b.dataset.preset] });
+    saveChartStyle(); applyChartStyle();
+  });
+  document.getElementById('style-panel').addEventListener('input', (e) => {
+    const key = e.target.dataset.style;
+    const next = { ...chartStyle };
+    if (key) { next[key] = e.target.value; if (key === 'bg') next.grid = gridFor(e.target.value); }
+    else if (e.target.id === 'style-show-grid') next.showGrid = e.target.checked;
+    else if (e.target.id === 'style-show-activity') next.showActivity = e.target.checked;
+    chartStyle = normalizeChartStyle(next);
+    saveChartStyle(); applyChartStyle();
+  });
+
+  // Un seul panneau ouvert à la fois ; un clic sur le graphique le referme.
+  const panels = { 'open-layers': 'overlay-toggles', 'open-style': 'style-panel' };
+  const show = (openId) => {
+    for (const [b, p] of Object.entries(panels)) {
+      const on = b === openId;
+      document.getElementById(p).hidden = !on;
+      document.getElementById(b).setAttribute('aria-expanded', String(on));
+    }
+  };
+  for (const b of Object.keys(panels)) document.getElementById(b).addEventListener('click', () => show(document.getElementById(panels[b]).hidden ? b : null));
+  document.getElementById('chart').addEventListener('pointerdown', () => show(null));
+
+  // Zoom centré sur le bord droit de la vue : le prix actuel ne sort pas de l'écran.
+  const zoom = (factor) => {
+    const r = chart.timeScale().getVisibleLogicalRange();
+    if (!r) return;
+    const width = Math.min(Math.max((r.to - r.from) * factor, 12), Math.max(lastCandles.length + 10, 12));
+    chart.timeScale().setVisibleLogicalRange({ from: r.to - width, to: r.to });
+  };
+  document.getElementById('zoom-in').addEventListener('click', () => zoom(0.7));
+  document.getElementById('zoom-out').addEventListener('click', () => zoom(1 / 0.7));
+
+  // Plein écran du navigateur, ou (iPhone, qui ne le permet pas pour une page) le bloc étiré sur tout l'écran.
+  const term = document.getElementById('terminal');
+  const fsBtn = document.getElementById('full-screen');
+  const sync = () => { fsBtn.classList.toggle('active', document.fullscreenElement === term || term.classList.contains('fs')); setTimeout(renderDrawings, 60); };
+  fsBtn.addEventListener('click', async () => {
+    if (document.fullscreenElement) { await document.exitFullscreen(); return; }
+    if (term.classList.contains('fs')) { term.classList.remove('fs'); sync(); return; }
+    try { await term.requestFullscreen(); } catch { term.classList.add('fs'); sync(); }
+  });
+  document.addEventListener('fullscreenchange', sync);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { show(null); if (term.classList.contains('fs')) { term.classList.remove('fs'); sync(); } } });
 }
 
 // Recent-bars window shown on load and by the "Prix actuel" button. ~140
@@ -767,7 +915,9 @@ function focusOnCurrentPrice() {
   // exactly like a fresh page load would, instead of carrying over a stale
   // manual zoom from a DIFFERENT symbol's price level.
   chart.priceScale('right').applyOptions({ autoScale: true });
-  const from = Math.max(0, total - VISIBLE_BARS);
+  // Sur un écran étroit, moins de bougies : 140 sur la largeur d'un téléphone donnent des traits de 2 pixels.
+  const width = document.getElementById('chart').clientWidth;
+  const from = Math.max(0, total - (width ? Math.min(VISIBLE_BARS, Math.max(50, Math.round(width / 5))) : VISIBLE_BARS));
   // `to` runs a few bars past the last real bar to match the timeScale's
   // rightOffset breathing room, so the live candle sits just inside the edge.
   chart.timeScale().setVisibleLogicalRange({ from, to: total + 5 });
@@ -807,6 +957,7 @@ function setPositionLines(openPosition, decimals) {
 // are drawn too, in grey - "why didn't it take that one?" is exactly the
 // question this chart should answer.
 function renderOverlays(overlays, decimals) {
+  lastOverlayArgs = [overlays, decimals];
   const barTimesSec = lastCandles.map((c) => Math.floor(c.time / 1000));
   const lastBarSec = barTimesSec[barTimesSec.length - 1] ?? null;
 
@@ -855,7 +1006,7 @@ function renderOverlays(overlays, decimals) {
       time,
       position: bullish ? 'belowBar' : 'aboveBar',
       shape: blocked ? 'circle' : bullish ? 'arrowUp' : 'arrowDown',
-      color: blocked ? '#8b98a5' : sig.outcome === 'win' ? '#2fd480' : sig.outcome === 'loss' ? '#ff5c5f' : '#4c9eff',
+      color: blocked ? '#8b98a5' : sig.outcome === 'win' ? chartStyle.up : sig.outcome === 'loss' ? chartStyle.down : '#4c9eff',
       text: blocked
         ? `${sourceLabel(sig.source)} bloqué (${sig.blockedReason})`
         : `${sourceLabel(sig.source)} ${fmt(sig.entryPrice, decimals)}${outcomeLabel}`,
@@ -990,6 +1141,7 @@ async function loadChart({ keepView = false } = {}) {
     document.getElementById('chart-loading').hidden = lastCandles.length > 0;
     candleSeries.applyOptions({ priceFormat: { type: 'price', precision: decimals, minMove: 1 / 10 ** decimals } });
     candleSeries.setData(lastCandles.map(toChartCandle));
+    renderActivity();
     // On a fresh load / symbol / timeframe switch, jump straight to the
     // current price instead of fitContent()'ing all ~1500 bars (which
     // compresses the whole window and leaves the live price a tiny sliver at
@@ -1090,6 +1242,8 @@ let entryMark = null; // position ouverte : { time, price, bullish, source } - d
 function loadDrawings() {
   drawingsSymbol = currentSymbol;
   selectedIdx = -1;
+  document.getElementById('draw-clear-ask').hidden = true; // la question portait sur l'autre paire
+  document.getElementById('draw-text-ask').hidden = true;
   try { drawings = JSON.parse(localStorage.getItem(DRAW_KEY(currentSymbol)) || '[]'); } catch { drawings = []; }
   if (!Array.isArray(drawings)) drawings = [];
   renderDrawings();
@@ -1108,7 +1262,7 @@ function timeToX(tMs) {
     while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (lastCandles[mid].time <= tMs) lo = mid; else hi = mid; }
     logical = lo + (tMs - lastCandles[lo].time) / (lastCandles[hi].time - lastCandles[lo].time);
   }
-  return chart.timeScale().logicalToCoordinate(logical);
+  return coordinateBetweenBars(logical, (i) => chart.timeScale().logicalToCoordinate(i));
 }
 function xToTime(x) {
   if (!chart || lastCandles.length === 0) return null;
@@ -1131,12 +1285,12 @@ function handlesSvg(d) {
   const pts = d.type === 'rect'
     ? [['t1', 'p1'], ['t2', 'p1'], ['t1', 'p2'], ['t2', 'p2']]
     : d.type === 'trend' ? [['t1', 'p1'], ['t2', 'p2']] : [];
-  const selColor = '#ffffff';
+  const selColor = chartChrome(chartStyle.bg).text;
   let out = '';
   for (const [tk, pk] of pts) {
     const x = timeToX(d[tk]), y = priceToY(d[pk]);
     if (x === null || y === null) continue;
-    out += `<circle class="hdl" data-t="${tk}" data-p="${pk}" cx="${x}" cy="${y}" r="6" fill="#0e141b" stroke="${selColor}" stroke-width="2" />`;
+    out += `<circle class="hdl" data-t="${tk}" data-p="${pk}" cx="${x}" cy="${y}" r="6" fill="${chartStyle.bg}" stroke="${selColor}" stroke-width="2" />`;
   }
   return out;
 }
@@ -1170,7 +1324,7 @@ function drawingSvg(d, idx) {
   if (d.type === 'text') {
     const x = timeToX(d.t1), y = priceToY(d.p1);
     if (x === null || y === null) return '';
-    return `<text ${attr} x="${x}" y="${y}" fill="${c}" font-size="13" font-weight="700" paint-order="stroke" stroke="rgba(0,0,0,0.55)" stroke-width="3">${escSvg(d.text || '')}</text>`;
+    return `<text ${attr} x="${x}" y="${y}" fill="${c}" font-size="13" font-weight="700" paint-order="stroke" stroke="${rgbaOf(chartStyle.bg, 0.8)}" stroke-width="3">${escSvg(d.text || '')}</text>`;
   }
   return '';
 }
@@ -1188,7 +1342,7 @@ function entryMarkSvg() {
   const tipY = y - d * 3, armY = y - d * 17;
   const color = '#4c9eff';
   return `<g class="entry-mark"><path d="M ${x - 8} ${armY} L ${x} ${tipY} L ${x + 8} ${armY}" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-    <text x="${x + 11}" y="${armY + d * 2}" fill="${color}" font-size="12" font-weight="700" paint-order="stroke" stroke="rgba(0,0,0,0.6)" stroke-width="3">${escSvg(`Entrée ${hhmm}${entryMark.source ? ' · ' + sourceLabel(entryMark.source) : ''}`)}</text></g>`;
+    <text x="${x + 11}" y="${armY + d * 2}" fill="${color}" font-size="12" font-weight="700" paint-order="stroke" stroke="${rgbaOf(chartStyle.bg, 0.8)}" stroke-width="3">${escSvg(`Entrée ${hhmm}${entryMark.source ? ' · ' + sourceLabel(entryMark.source) : ''}`)}</text></g>`;
 }
 
 function renderDrawings() {
@@ -1197,7 +1351,7 @@ function renderDrawings() {
   const all = drawDraft ? [...drawings, drawDraft] : drawings;
   const sel = selectedIdx >= 0 && drawings[selectedIdx] ? drawings[selectedIdx] : null;
   layer.innerHTML = all.map((d, i) => drawingSvg(d, i < drawings.length ? i : -1)).join('') + entryMarkSvg() + (sel ? handlesSvg(sel) : '');
-  if (sel) { const el = layer.querySelector(`.drw[data-idx="${selectedIdx}"]`); if (el) el.setAttribute('filter', 'drop-shadow(0 0 3px #ffffff)'); }
+  if (sel) { const el = layer.querySelector(`.drw[data-idx="${selectedIdx}"]`); if (el) el.style.filter = `drop-shadow(0 0 3px ${chartChrome(chartStyle.bg).text})`; }
 }
 
 function setDrawTool(tool) {
@@ -1213,10 +1367,32 @@ function setDrawTool(tool) {
 
 function initDrawingTools() {
   const layer = document.getElementById('draw-layer');
-  document.querySelectorAll('#draw-toolbar [data-tool]').forEach((b) => b.addEventListener('click', () => setDrawTool(b.dataset.tool)));
+  const removeAt = (idx) => { drawings.splice(idx, 1); selectedIdx = -1; saveDrawings(); renderDrawings(); };
+  document.querySelectorAll('#draw-toolbar [data-tool]').forEach((b) => b.addEventListener('click', () => {
+    closeTextAsk();
+    if (b.dataset.tool === 'erase' && drawTool === 'cursor' && drawings[selectedIdx]) { removeAt(selectedIdx); return; } // dessin déjà choisi : la gomme l'efface (pas de touche Suppr sur téléphone)
+    setDrawTool(b.dataset.tool);
+  }));
   document.getElementById('draw-undo').addEventListener('click', () => { drawings.pop(); selectedIdx = -1; saveDrawings(); renderDrawings(); });
+  // Demandes dans la page (texte à écrire, tout effacer) au lieu de prompt()/confirm() : elles marchent aussi en plein écran.
+  const clearAsk = document.getElementById('draw-clear-ask');
   document.getElementById('draw-clear').addEventListener('click', () => {
-    if (drawings.length && confirm(`Effacer les ${drawings.length} dessin(s) de ${currentSymbol} ?`)) { drawings = []; selectedIdx = -1; saveDrawings(); renderDrawings(); }
+    if (!drawings.length) return;
+    document.getElementById('draw-clear-label').textContent = `Effacer ${drawings.length > 1 ? `les ${drawings.length} dessins` : 'le dessin'} de ${currentSymbol} ?`;
+    clearAsk.hidden = false;
+  });
+  document.getElementById('draw-clear-no').addEventListener('click', () => { clearAsk.hidden = true; });
+  document.getElementById('draw-clear-yes').addEventListener('click', () => { clearAsk.hidden = true; drawings = []; selectedIdx = -1; saveDrawings(); renderDrawings(); });
+  const textAsk = document.getElementById('draw-text-ask'), textInput = document.getElementById('draw-text-input');
+  let textPoint = null;
+  function closeTextAsk() { textAsk.hidden = true; textPoint = null; textInput.value = ''; }
+  document.getElementById('draw-text-cancel').addEventListener('click', () => { closeTextAsk(); setDrawTool('cursor'); });
+  textInput.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeTextAsk(); setDrawTool('cursor'); } });
+  textAsk.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = textInput.value.trim();
+    if (text && textPoint && textPoint.symbol === currentSymbol) { drawings.push({ type: 'text', t1: textPoint.t, p1: textPoint.p, text: text.slice(0, 80), color: color() }); saveDrawings(); renderDrawings(); }
+    closeTextAsk(); setDrawTool('cursor');
   });
   const color = () => document.getElementById('draw-color').value;
   document.getElementById('draw-color').addEventListener('input', (e) => {
@@ -1227,7 +1403,7 @@ function initDrawingTools() {
     if (drawTool === 'erase') {
       const hit = e.target.closest ? e.target.closest('.drw') : null;
       const idx = hit ? Number(hit.dataset.idx) : -1;
-      if (idx >= 0) { drawings.splice(idx, 1); selectedIdx = -1; saveDrawings(); renderDrawings(); }
+      if (idx >= 0) removeAt(idx);
       return;
     }
     if (drawTool === 'cursor') {
@@ -1252,9 +1428,12 @@ function initDrawingTools() {
     if (drawTool === 'hline') { drawings.push({ type: 'hline', p1: pt.p, color: color() }); saveDrawings(); renderDrawings(); setDrawTool('cursor'); return; }
     if (drawTool === 'vline') { drawings.push({ type: 'vline', t1: pt.t, color: color() }); saveDrawings(); renderDrawings(); setDrawTool('cursor'); return; }
     if (drawTool === 'text') {
-      const text = prompt('Texte à afficher sur le graphique :');
-      if (text && text.trim()) { drawings.push({ type: 'text', t1: pt.t, p1: pt.p, text: text.trim().slice(0, 80), color: color() }); saveDrawings(); renderDrawings(); }
-      setDrawTool('cursor');
+      const r = layer.getBoundingClientRect();
+      textPoint = { ...pt, symbol: currentSymbol };
+      textAsk.hidden = false;
+      textAsk.style.left = `${Math.max(8, Math.min(e.clientX - r.left, r.width - textAsk.offsetWidth - 8))}px`;
+      textAsk.style.top = `${Math.max(8, Math.min(e.clientY - r.top, r.height - textAsk.offsetHeight - 8))}px`;
+      textInput.focus();
       return;
     }
     if (layer.setPointerCapture) layer.setPointerCapture(e.pointerId);
@@ -1282,19 +1461,21 @@ function initDrawingTools() {
     }
     renderDrawings();
   });
-  window.addEventListener('pointerup', () => {
+  const endDrag = () => {
     if (!dragState) return;
     dragState = null;
     layer.classList.remove('dragging');
     chart.applyOptions({ handleScroll: true, handleScale: true });
     saveDrawings();
     renderDrawings();
-  });
+  };
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
   // Clic ailleurs sur le graphique : désélectionne ; Suppr / Retour arrière : efface le dessin sélectionné.
   chart.subscribeClick(() => { if (selectedIdx >= 0 && !dragState) { selectedIdx = -1; renderDrawings(); } });
   document.addEventListener('keydown', (e) => {
     if ((e.key === 'Delete' || e.key === 'Backspace') && selectedIdx >= 0 && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName || '')) {
-      drawings.splice(selectedIdx, 1); selectedIdx = -1; saveDrawings(); renderDrawings(); e.preventDefault();
+      removeAt(selectedIdx); e.preventDefault();
     }
   });
   const finish = () => {
@@ -1317,6 +1498,8 @@ function initDrawingTools() {
 
 buildChart();
 initDrawingTools();
+wireTerminal();
+applyChartStyle();
 
 // ---------- Capture d'écran (2026-09-24, Esdras : « pouvoir faire un screenshot du graphe ») ----------
 // Le canvas du graphique (bougies, zones, sessions, signaux, lignes de position) via chart.takeScreenshot(), plus les dessins (calque SVG
@@ -1329,7 +1512,7 @@ async function takeChartScreenshot() {
   const out = document.createElement('canvas');
   out.width = base.width; out.height = base.height + HEADER;
   const ctx = out.getContext('2d');
-  ctx.fillStyle = '#0e141b'; ctx.fillRect(0, 0, out.width, out.height);
+  ctx.fillStyle = chartStyle.bg; ctx.fillRect(0, 0, out.width, out.height);
   ctx.drawImage(base, 0, HEADER);
   // dessins : le SVG du calque, à l'échelle du canvas (écrans haute densité)
   const layer = document.getElementById('draw-layer');
@@ -1342,9 +1525,10 @@ async function takeChartScreenshot() {
   }
   const now = new Date();
   const last = lastCandles[lastCandles.length - 1];
-  ctx.fillStyle = '#e6edf3'; ctx.font = `bold ${Math.round(15 * (base.width / 1000 > 1 ? base.width / 1000 : 1))}px sans-serif`; ctx.textBaseline = 'middle';
+  const chrome = chartChrome(chartStyle.bg);
+  ctx.fillStyle = chrome.text; ctx.font = `bold ${Math.round(15 * (base.width / 1000 > 1 ? base.width / 1000 : 1))}px sans-serif`; ctx.textBaseline = 'middle';
   ctx.fillText(`${currentSymbol} · ${currentTimeframe} · ${last ? fmt(last.close, priceDecimals(currentSymbol)) : ''}`, 12, HEADER / 2);
-  ctx.fillStyle = '#8b98a5'; ctx.textAlign = 'right';
+  ctx.fillStyle = chrome.muted; ctx.textAlign = 'right';
   ctx.fillText(now.toLocaleString('fr-FR'), out.width - 12, HEADER / 2);
   const stamp = now.toISOString().slice(0, 16).replace(/[-:T]/g, '');
   const name = `graphique-${currentSymbol}-${currentTimeframe}-${stamp}.png`;
@@ -1359,7 +1543,7 @@ async function takeChartScreenshot() {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
-document.getElementById('chart-shot').addEventListener('click', () => takeChartScreenshot().catch((err) => alert(`Capture impossible : ${err.message}`)));
+document.getElementById('chart-shot').addEventListener('click', () => takeChartScreenshot().catch((err) => { document.getElementById('chart-error').textContent = `Capture impossible : ${err.message}`; }));
 wireSessionPanel();
 loadSessionDefs();
 document.getElementById('toggle-zones').checked = zonesVisible;
@@ -1427,6 +1611,7 @@ function startLiveTick() {
       if (liveBar.time < Math.floor(lastKnown.time / 1000)) return; // stale relative to what a full refresh already showed - ignore rather than move the chart backwards
 
       candleSeries.update(liveBar);
+      if (!activityIsReal) activitySeries.update(activityBars([{ ...liveBar, time: s.lastCandleTime }], chartStyle).bars[0]);
       if (liveBar.time === Math.floor(lastKnown.time / 1000)) {
         // Same bar, still forming: keep the local array's snapshot of it in
         // sync too, so the NEXT full refresh's "n bougies" count and the
