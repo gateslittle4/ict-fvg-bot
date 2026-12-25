@@ -65,3 +65,15 @@ function activityBars(candles, style) {
   }));
   return { real, bars };
 }
+
+/**
+ * Coordonnée x d'une position entre deux bougies. Lightweight Charts ne place que des indices entiers : logicalToCoordinate(12.75) rend 0, et
+ * un dessin fait en M15 (05:45) partait donc au bord gauche dès qu'on passait en H1. On interpole entre les deux bougies voisines.
+ */
+function coordinateBetweenBars(logical, toCoordinate) {
+  const i = Math.floor(logical);
+  const a = toCoordinate(i);
+  if (logical === i || a === null) return a;
+  const b = toCoordinate(i + 1);
+  return b === null ? null : a + (logical - i) * (b - a);
+}

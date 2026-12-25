@@ -50,6 +50,14 @@ test('chartStyle: a volume is used only when every candle has one', () => {
   assert.equal(call(`activityBars([${c(10)}, ${c('undefined')}], CHART_PRESETS.nuit)`).real, false);
 });
 
+test('chartStyle: a drawing point between two bars is placed between them (the library answers 0 for a fraction)', () => {
+  vm.runInContext('var lib = (i) => (Number.isInteger(i) ? 100 + i * 8 : 0)', ctx);
+  assert.equal(call('coordinateBetweenBars(12.75, lib)'), 100 + 12.75 * 8);
+  assert.equal(call('coordinateBetweenBars(-3.5, lib)'), 100 - 3.5 * 8);
+  assert.equal(call('coordinateBetweenBars(12, lib)'), 196);
+  assert.equal(call('coordinateBetweenBars(12.5, () => null)'), null);
+});
+
 test('chart.html: the page script parses and every element it looks up exists in the page', () => {
   const html = read('chart.html');
   const script = html.split('<script>').pop().split('</script>')[0];

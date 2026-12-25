@@ -594,7 +594,7 @@ function nyLocalToUtcMs(y, m0, d, hourFloat) {
 function computeSessionBands(barTimesSec) {
   if (!barTimesSec.length || !sessionState.master) return [];
   // A session narrower than one bar has no meaning on H4/D1 bars.
-  const barSec = barTimesSec.length > 1 ? barTimesSec[1] - barTimesSec[0] : 900;
+  const barSec = TF_MS[currentTimeframe] / 1000; // pas l'écart des deux premières bougies : il peut tomber sur la pause du soir ou un week-end
   if (barSec > 3600) return [];
   const bands = [];
   const first = nyParts(barTimesSec[0] * 1000);
@@ -672,7 +672,7 @@ function updateSessionBands() {
   sessionBands = computeSessionBands(times);
   sessionsPrimitive.setBands(sessionBands);
   const note = document.getElementById('session-note');
-  if (note) note.textContent = sessionState.master && times.length > 1 && times[1] - times[0] > 3600 ? 'Sessions visibles en M15 et H1 seulement.' : '';
+  if (note) note.textContent = sessionState.master && TF_MS[currentTimeframe] > TF_MS.H1 ? 'Sessions visibles en M15 et H1 seulement.' : '';
 }
 
 function renderSessionPanel() {
@@ -1262,7 +1262,7 @@ function timeToX(tMs) {
     while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (lastCandles[mid].time <= tMs) lo = mid; else hi = mid; }
     logical = lo + (tMs - lastCandles[lo].time) / (lastCandles[hi].time - lastCandles[lo].time);
   }
-  return chart.timeScale().logicalToCoordinate(logical);
+  return coordinateBetweenBars(logical, (i) => chart.timeScale().logicalToCoordinate(i));
 }
 function xToTime(x) {
   if (!chart || lastCandles.length === 0) return null;
